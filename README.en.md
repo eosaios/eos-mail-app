@@ -32,9 +32,9 @@ Check the download source, OS and architecture, and follow the normal installati
 - **Anti-phishing**: warnings for sender impersonation, mismatched link domains and suspicious attachments.
 - **Writing & interface**: composing, drafts and sent-mail management, light/dark themes, and English/Chinese UI.
 
-## Pro & Network Access
+## EOS Membership & Network Access
 
-EOS Mail offers Pro subscriptions. The website currently lists US$5.99 monthly and US$49.99 annually. See the [product page](https://eosaios.com/en/products/mail/) for current entitlements, applicable versions and checkout pricing.
+EOS Membership includes the EOS Mail AI assistant from Plus. With a supported API key, your model provider bills you directly; EOS-hosted AI uses shared EOS credits. See the [product page](https://eosaios.com/products/mail/) for current benefits and pricing.
 
 Local-first does not mean fully offline or connected only to mail servers. Account sign-in, entitlement checks, updates and enabled AI / semantic indexing services may access the network. AI or semantic indexing may send relevant mail content and context to configured services; local and cloud models have different data paths. Review your configuration and the [privacy policy](https://eosaios.com/en/privacy) before enabling them. Manual Gmail setup does not grant permission for every form of cloud AI processing.
 

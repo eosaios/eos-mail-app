@@ -32,9 +32,9 @@ Windows 官网安装包未签署 Authenticode，SmartScreen 可能提示未知�
 - **钓鱼防护**：发件人仿冒、链接域名不一致和可疑附件提醒。
 - **写作与界面**：撰写邮件、草稿和已发送管理，明暗主题及中英文界面。
 
-## Pro 与联网
+## EOS 统一会员与联网
 
-EOS Mail 提供 Pro 订阅，当前官网列出月付 US$5.99、年付 US$49.99。具体权益、适用版本和结账价格以[官网](https://eosaios.com/zh/products/mail/)为准。
+EOS 统一会员从 Plus 起包含 EOS Mail 的 AI 助手。使用受支持的自备 API Key 时由模型服务商计费；EOS 托管 AI 消耗 EOS 共享积分。当前权益与定价见 [EOS Mail 产品页](https://eosaios.com/zh/products/mail/)。
 
 “本地优先”不代表“完全离线”或“只连接邮箱服务器”。账号登录、权益验证、更新以及启用的 AI / 语义索引等服务可能联网。AI 或语义索引可能将相关邮件内容和上下文发送至配置的服务；本地模型和云端模型的数据路径不同。请在启用前确认服务配置及[隐私政策](https://eosaios.com/zh/privacy)，不要把手动绑定 Gmail 理解为已获得所有云端 AI 处理权限。
 

@@ -21,3 +21,7 @@ gh workflow run mail-candidate.yml --repo eosaios/eos-mail-app \
 每个安装包在真实安装目录中运行 `--build-info` 和 `--verify-package`，再输出 `*.manifest.json`，记录渠道、环境、版本、文件大小/SHA256 和私有内核清单。Mac 另外检查代码签名。Beta 与 Dev artifacts 分别上传，避免后一渠道构建失败影响前一渠道制品的保存。
 
 Linux 本轮分发使用 DEB。AppImage 工具会改写嵌套 ELF，当前不纳入固定摘要内核的候选分发。Mac 为 ad-hoc 签名，Windows 未做代码签名；真实账号登录、收发、AI 场景和正式签名/公证仍需在公开正式发布前验收。
+
+## 只编译验证
+
+选择 `compile_only=true`、`platforms=all` 并指定完整的 Mail 提交 SHA。此模式检查固定内核握手、前端构建和原生 release 编译，跳过测试、打包及制品上传。不要传 Stable 版本或 MSIX 参数。构建通过不代表已验证安装和运行。

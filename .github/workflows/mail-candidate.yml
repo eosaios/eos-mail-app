@@ -5,6 +5,10 @@ on:
       base_ref:
         description: Full immutable unified Mail source commit SHA
         required: true
+      compile_only:
+        description: Compile UI and native Mail without installers, uploads or release actions
+        type: boolean
+        default: false
       stable_version:
         description: Stable version for Windows and Linux, empty for the existing candidate flow
         required: false
@@ -61,6 +65,7 @@ jobs:
     steps:
       - id: matrix
         env:
+          COMPILE_ONLY: ${{ inputs.compile_only }}
           SELECTED: ${{ inputs.platforms }}
           BASE_REF: ${{ inputs.base_ref }}
           STABLE_VERSION: ${{ inputs.stable_version }}
@@ -79,6 +84,8 @@ jobs:
           selected_platforms=groups.get(selected,{selected})
           assert selected_platforms <= groups['all'], "Unknown platform"
           stable=os.environ['STABLE_VERSION']
+          if os.environ['COMPILE_ONLY']=='true':
+              assert not stable and not os.environ['REUSE_MSIX_QA_RUN'] and os.environ['WINDOWS_MSIX_QA']!='true', "Compile only cannot package installers"
           if os.environ['WINDOWS_MSIX_QA']=='true':
               assert stable and selected_platforms=={'windows-amd64'}, "MSIX QA requires a Stable version and Windows only"
           if os.environ['REUSE_MSIX_QA_RUN']:
@@ -159,6 +166,7 @@ jobs:
           sudo apt-get "${apt_options[@]}" update --error-on=any
           sudo apt-get "${apt_options[@]}" install -y --no-install-recommends build-essential libssl-dev libdbus-1-dev libasound2-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev libwebkit2gtk-4.1-dev libgtk-3-dev libx11-dev libx11-xcb-dev libxtst-dev libxkbcommon-dev libxkbcommon-x11-dev libpipewire-0.3-dev libdrm-dev libgbm-dev libwayland-dev xvfb xauth patchelf
       - uses: Swatinem/rust-cache@v2
+        if: inputs.compile_only == false
         with:
           workspaces: eos-core-rs
           key: mail-core-dcde597-native-v2-${{ matrix.platform }}
@@ -167,7 +175,12 @@ jobs:
         working-directory: eos-core-rs
         env:
           RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }} --remap-path-prefix=${{ github.workspace }}=/build
-        run: cargo build --release --locked -p eos-core-bin --bin eos-core-mail --features product-mail
+        shell: bash
+        run: |
+          cargo build --release --locked -p eos-core-bin --bin eos-core-mail --features product-mail --quiet > "$RUNNER_TEMP/core.log" 2>&1 || {
+            grep -Eo '^error\[E[0-9]+\]' "$RUNNER_TEMP/core.log" | sort -u || true
+            exit 1
+          }
       - name: Check out the pinned Mail keyring source
         uses: actions/checkout@v4
         with:
@@ -197,13 +210,11 @@ jobs:
         run: |
           mkdir -p eos-mail/.release/.github/workflows
           cp .github/workflows/mail-candidate.yml eos-mail/.release/.github/workflows/mail-candidate.yml
-      - name: Verify default-feature integration contracts
-        if: inputs.run_tests && inputs.run_base_tests
+      - name: Prepare native workspace and verify core handshake
+        if: inputs.compile_only || (inputs.run_tests && inputs.run_base_tests)
         shell: bash
         env:
           CORE: ${{ matrix.core }}
-          CARGO_TARGET_DIR: ${{ github.workspace }}/mail-build/target
-          RUSTFLAGS: ${{ inputs.stable_version != '' && format('--remap-path-prefix={0}=/build', github.workspace) || '' }}
         run: |
           # Default-feature tests also exercise the native core. Keep platform
           # pins and generated files in a disposable tree, outside the checkout.
@@ -216,11 +227,35 @@ jobs:
           compose(ROOT, stage)
           prepare_core(Path("eos-core-rs/target/release") / os.environ["CORE"], stage)
           PY
+      - name: Compile production UI
+        if: inputs.compile_only
+        working-directory: mail-default-tests/ui
+        shell: bash
+        run: |
+          npm ci --no-audit --no-fund > "$RUNNER_TEMP/npm.log" 2>&1
+          npm run build > "$RUNNER_TEMP/ui.log" 2>&1
+      - name: Compile native Mail without packaging
+        if: inputs.compile_only
+        working-directory: mail-default-tests
+        shell: bash
+        run: |
+          cargo build --locked --release -p eos-mail --features custom-protocol,pro-composed --quiet > "$RUNNER_TEMP/mail.log" 2>&1 || {
+            grep -Eo '^error\[E[0-9]+\]' "$RUNNER_TEMP/mail.log" | sort -u || true
+            exit 1
+          }
+      - name: Verify default-feature integration contracts
+        if: inputs.compile_only == false && inputs.run_tests && inputs.run_base_tests
+        shell: bash
+        env:
+          CORE: ${{ matrix.core }}
+          CARGO_TARGET_DIR: ${{ github.workspace }}/mail-build/target
+          RUSTFLAGS: ${{ inputs.stable_version != '' && format('--remap-path-prefix={0}=/build', github.workspace) || '' }}
+        run: |
           cd mail-default-tests
           export EOS_CORE_MAIL_BIN="$PWD/crates/mail-ai/bin/$CORE"
           cargo test --workspace --no-fail-fast -- --test-threads=1
       - name: Build and verify beta package
-        if: inputs.stable_version == ''
+        if: inputs.compile_only == false && inputs.stable_version == ''
         shell: bash
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/mail-build/target
@@ -239,14 +274,14 @@ jobs:
             python eos-mail/scripts/release_candidate.py --core "eos-core-rs/target/release/$CORE" --version "$VERSION" --channel beta --platform "$PLATFORM" --build-id "$BUILD_ID" --output beta-output "${TEST_ARGS[@]}"
           fi
       - uses: actions/upload-artifact@v4
-        if: inputs.stable_version == ''
+        if: inputs.compile_only == false && inputs.stable_version == ''
         with:
           name: eos-mail-beta-${{ matrix.platform }}
           path: beta-output/*
           if-no-files-found: error
           retention-days: 30
       - name: Build and verify macOS development package
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && !inputs.compile_only
         shell: bash
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/mail-build/target
@@ -254,7 +289,7 @@ jobs:
           BUILD_ID: mail-${{ github.run_id }}-${{ github.run_attempt }}
         run: python eos-mail/scripts/release_candidate.py --core eos-core-rs/target/release/eos-core-mail --version "$VERSION" --channel dev --platform darwin-arm64 --build-id "$BUILD_ID" --output dev-output
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && !inputs.compile_only
         with:
           name: eos-mail-dev-${{ matrix.platform }}
           path: dev-output/*
